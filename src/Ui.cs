@@ -24,8 +24,9 @@ namespace OhmDeskside {
     public static TextBlock Text(string s, double size, string color, FontWeight w) {
       return new TextBlock { Text = s, FontSize = size, FontFamily = Sans, FontWeight = w, Foreground = B(color), VerticalAlignment = VerticalAlignment.Center };
     }
+    public static double Slow = 1;   // 拍影片時放慢，平常是 1
     public static DoubleAnimation To(double v, int ms) {
-      DoubleAnimation a = new DoubleAnimation(v, TimeSpan.FromMilliseconds(Motion ? ms : 0)); a.EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }; return a;
+      DoubleAnimation a = new DoubleAnimation(v, TimeSpan.FromMilliseconds(Motion ? ms * Slow : 0)); a.EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }; return a;
     }
 
     // 線條小圖示（24 格）

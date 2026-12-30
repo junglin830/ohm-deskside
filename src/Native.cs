@@ -56,6 +56,9 @@ namespace OhmDeskside {
       void SetPosition(int p);
     }
 
+    [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);
+    [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, IntPtr x);
+    public static void VoiceType() { keybd_event(0x5B, 0, 0, IntPtr.Zero); keybd_event(0x48, 0, 0, IntPtr.Zero); keybd_event(0x48, 0, 2, IntPtr.Zero); keybd_event(0x5B, 0, 2, IntPtr.Zero); }   // Win+H：Windows 內建的語音輸入
     public static double ScaleAt(int x, int y) {
       try { uint a, b; POINT p; p.X = x; p.Y = y; GetDpiForMonitor(MonitorFromPoint(p, 2), 0, out a, out b); return a / 96.0; }
       catch { return 1; }

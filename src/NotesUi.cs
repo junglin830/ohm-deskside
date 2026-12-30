@@ -19,14 +19,19 @@ namespace OhmDeskside {
     readonly Notes data; public bool Live; readonly Glass glass = new Glass();
     readonly TextBlock day, rest, count, hint, undo; readonly TextBox add; readonly StackPanel todos = new StackPanel(), cards = new StackPanel();
     readonly DispatcherTimer save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) }, gone = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
-    Action undoAction; Border undoBar;
-    public NotesView(Notes n) {
+    Action undoAction; Border undoBar; public WeatherView Sky; public static Action VoiceType = Native.VoiceType;
+    const string GMic = "M12,3 A3,3 0 0 1 15,6 V11 A3,3 0 0 1 9,11 V6 A3,3 0 0 1 12,3 M5.5,11 A6.5,6.5 0 0 0 18.5,11 M12,17.5 V21";
+    // 按麥克風：游標放到那張紙的最後面，再叫出 Windows 的語音輸入，說的話直接變成字
+    Border Mic(TextBox x, string color) { Border b = Look.Tool(GMic, 15, Lang.T("用說的（再按一次停止）", "Dictate (press again to stop)"), delegate { x.Focus(); Keyboard.Focus(x); x.CaretIndex = x.Text.Length; Dispatcher.BeginInvoke(VoiceType, DispatcherPriority.Input); }); ((Path)b.Child).Stroke = Look.B(color); return b; }
+    public void Bye() { Sky.Bye(); }
+    public NotesView(Notes n) : this(n, false) { }
+    public NotesView(Notes n, bool live) {
       data = n; Width = W; Resources.MergedDictionaries.Add(Look.Res());
       RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
       // 日期
       day = Look.Text("", 58, "#FFFFFF", FontWeights.Light); day.FontFamily = Look.Num; day.LineHeight = 58; day.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
       rest = Look.Text("", 15, "#D9FFFFFF", FontWeights.Medium); rest.Margin = new Thickness(12, 8, 0, 0); rest.LineHeight = 22;
-      StackPanel date = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 12, 18, 6) }; date.Children.Add(day); date.Children.Add(rest);
+      StackPanel date = new StackPanel { Orientation = Orientation.Horizontal }; date.Children.Add(day); date.Children.Add(rest); Sky = new WeatherView(live); Grid head = new Grid { Margin = new Thickness(18, 12, 16, 6) }; head.Children.Add(date); head.Children.Add(Sky);
       // 新增
       add = new TextBox { FontSize = 15, Foreground = Look.B("#FFFFFF"), CaretBrush = Look.B("#FFFFFF"), VerticalContentAlignment = VerticalAlignment.Center, Height = 24 };
       hint = Look.Text(Lang.T("記一件事，按 Enter", "Write it down, press Enter"), 15, "#8CFFFFFF", FontWeights.Normal); hint.IsHitTestVisible = false; hint.Margin = new Thickness(2, 0, 0, 0);
@@ -36,12 +41,12 @@ namespace OhmDeskside {
         if (e.Key != Key.Enter || add.Text.Trim().Length == 0) return;
         data.todos.Insert(0, new Todo { id = Store.NewId(), text = add.Text.Trim() }); add.Text = ""; FillTodos(); Touch();
       };
-      Grid ag = new Grid(); ag.Children.Add(hint); ag.Children.Add(add);
+      Grid ag = new Grid(); ag.Children.Add(hint); ag.Children.Add(add); Border am = Mic(add, "#CCFFFFFF"); am.HorizontalAlignment = HorizontalAlignment.Right; am.Margin = new Thickness(0, -3, -6, -3); add.Margin = new Thickness(0, 0, 28, 0); ag.Children.Add(am);
       Border ab = new Border { CornerRadius = new CornerRadius(12), Background = Look.B("#1FFFFFFF"), BorderBrush = Look.B("#2EFFFFFF"), BorderThickness = new Thickness(1), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(14, 4, 14, 8), Child = ag, Cursor = Cursors.IBeam };
       ab.MouseLeftButtonDown += delegate { add.Focus(); }; add.GotKeyboardFocus += delegate { ab.BorderBrush = Look.B("#B3FF9E80"); }; add.LostKeyboardFocus += delegate { ab.BorderBrush = Look.B("#2EFFFFFF"); };
       count = Look.Text("", 13, "#A6FFFFFF", FontWeights.Normal); count.Margin = new Thickness(18, 4, 18, 14); count.Cursor = Cursors.Hand;
       count.MouseLeftButtonUp += delegate { List<Todo> d = data.todos.Where(delegate(Todo t) { return t.done; }).ToList(); if (d.Count == 0) return; List<Todo> all = data.todos.ToList(); data.todos.RemoveAll(delegate(Todo t) { return t.done; }); FillTodos(); Touch(); Undo(Lang.T("已清掉 " + d.Count + " 件", "Cleared " + d.Count), delegate { data.todos.Clear(); data.todos.AddRange(all); FillTodos(); }); };
-      StackPanel top = new StackPanel(); top.Children.Add(date); top.Children.Add(ab);
+      StackPanel top = new StackPanel(); top.Children.Add(head); top.Children.Add(Sky.Picker); top.Children.Add(ab);
       top.Children.Add(new ScrollViewer { MaxHeight = 5 * 38, Content = todos, Margin = new Thickness(8, 0, 8, 0) }); top.Children.Add(count);
       glass.Body.Child = top; Children.Add(glass);
       // 便利貼
@@ -57,9 +62,9 @@ namespace OhmDeskside {
     }
     public void Today(DateTime d) {
       day.Text = d.Day.ToString(); string[] w = { "日", "一", "二", "三", "四", "五", "六" };
-      rest.Text = Lang.Zh ? d.Month + " 月\n星期" + w[(int)d.DayOfWeek] : d.ToString("MMMM\ndddd", System.Globalization.CultureInfo.InvariantCulture);
+      rest.Text = Lang.Zh ? d.Month + " 月\n星期" + w[(int)d.DayOfWeek] : d.ToString("MMM\nddd", System.Globalization.CultureInfo.InvariantCulture);
     }
-    public void Paint(Backdrop b, Point at, Size mon, double k) { glass.Paint(b, new Rect(at.X, at.Y, glass.ActualWidth * k, glass.ActualHeight * k), mon); }
+    Action again; public void Paint(Backdrop b, Point at, Size mon, double k) { if (again == null) glass.SizeChanged += delegate { again(); }; again = delegate { Paint(b, at, mon, k); }; glass.Paint(b, new Rect(at.X, at.Y, glass.ActualWidth * k, glass.ActualHeight * k), mon); }
     void Touch() { save.Stop(); save.Start(); }
     public void Flush() { if (Live) Store.Save(data); }
     void Undo(string s, Action a) { undo.Text = s + Lang.T("　按這裡復原", "  Click to undo"); undoAction = a; undoBar.Visibility = Visibility.Visible; gone.Stop(); gone.Start(); }
@@ -106,7 +111,7 @@ namespace OhmDeskside {
       for (int i = 0; i < Paper.Length; i++) { int me = i; Border d = new Border { Width = 20, Height = 20, Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = new Ellipse { Width = 13, Height = 13, Fill = Look.B(Paper2[i]), Stroke = Look.B(me == k ? "#B32A2620" : "#4D2A2620"), StrokeThickness = me == k ? 2 : 1 } }; d.MouseLeftButtonUp += delegate { c.color = me; FillCards(); Touch(); }; dots.Children.Add(d); }
       Border del = Look.Tool(Look.GX, 9, Lang.T("撕掉這張", "Remove"), delegate { int at = data.cards.IndexOf(c); data.cards.Remove(c); FillCards(); Touch(); Undo(Lang.T("已撕掉一張", "Removed"), delegate { data.cards.Insert(Math.Min(at, data.cards.Count), c); FillCards(); }); });
       ((Path)del.Child).Stroke = Look.B("#992A2620"); del.Height = 20; del.Width = 24; del.HorizontalAlignment = HorizontalAlignment.Right; del.Opacity = 0;
-      Grid foot = new Grid { Height = 20 }; foot.Children.Add(dots); foot.Children.Add(del);
+      Grid foot = new Grid { Height = 20 }; foot.Children.Add(dots); foot.Children.Add(del); Border say = Mic(x, "#B32A2620"); say.Height = 24; say.Width = 28; say.HorizontalAlignment = HorizontalAlignment.Right; say.Margin = new Thickness(0, -2, 26, -2); foot.Children.Add(say);
       StackPanel s = new StackPanel(); s.Children.Add(x); s.Children.Add(foot); paper.Child = s;
       Grid g = new Grid { Margin = new Thickness(0, 0, 0, 12), Tag = x }; g.Children.Add(shade); g.Children.Add(paper);
       g.MouseEnter += delegate { dots.BeginAnimation(OpacityProperty, Look.To(1, 120)); del.BeginAnimation(OpacityProperty, Look.To(1, 120)); }; g.MouseLeave += delegate { dots.BeginAnimation(OpacityProperty, Look.To(0, 160)); del.BeginAnimation(OpacityProperty, Look.To(0, 160)); };

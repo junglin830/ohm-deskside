@@ -20,6 +20,7 @@ namespace OhmDeskside {
     public List<Panel> panels { get; set; }
     public Dictionary<string, string> pinned { get; set; }   // 檔名 -> 分頁（使用者自己指定的）
     public Dictionary<string, string> last { get; set; }     // 分區 -> 上次看的分頁
+    public Dictionary<string, string> box { get; set; }      // 螢幕 -> 喇叭搬到哪裡（比例）
   }
   public class Todo { public string id { get; set; } public string text { get; set; } public bool done { get; set; } }
   public class Card { public string id { get; set; } public string text { get; set; } public int color { get; set; } }
@@ -69,6 +70,13 @@ namespace OhmDeskside {
       return s;
     }
     public static void Save(Settings s) { try { Write("settings.json", s); } catch { } }
+    public static SoundData LoadSound() {
+      SoundData d = Read<SoundData>("sound.json"); if (d == null) d = new SoundData { volume = .45, awake = true };
+      if (d.tracks == null) d.tracks = new List<Track>(); if (d.alarms == null) d.alarms = new List<Alarm>(); return d;
+    }
+    public static WeatherData LoadWeather() { return Read<WeatherData>("weather.json"); }
+    public static void Save(WeatherData d) { try { Write("weather.json", d); } catch { } }
+    public static void Save(SoundData d) { try { Write("sound.json", d); } catch { } }
     public static Notes LoadNotes() {
       Notes n = Read<Notes>("notes.json");
       if (n == null) {
