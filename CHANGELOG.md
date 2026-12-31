@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.11.1
+- Icons behave like the normal desktop: opening, the full Windows right-click menu, and drag and drop.
+- Most-used tab, one-click groups, file search, and name suggestions for untitled files.
+- Notes with a time remind you, and can repeat. A short morning briefing after the alarm.
+- Month and week calendar with lunar dates, solar terms and holidays, under a landscape that follows time, weather and moon.
+- Weather for 24 hours or seven days.
+- Speaker: eight looks, lists sorted by release date, sleep timer, focus timer, slim mode.
+- Twin-bell clock that rocks and rings at full volume, then restores yours.
+- Set alarms by talking, for several weekdays at once. Say "stop" while one rings. Better recognition with faster-whisper, if installed.
+- One-time alarms remove themselves after ringing.
+- Every part can be dragged or hidden.
+- About window with the studio logo.
+- The README no longer says it never touches files: menu commands and drag and drop now act on them, when you use them.
+
 ## 1.3.0
 - Speaker with an LED clock: music and video files, YouTube, alarms, snooze, sleep prevention. Drag it anywhere.
 - Full-screen video, kept while the next video plays.

@@ -20,14 +20,16 @@ namespace OhmDeskside {
     public List<Panel> panels { get; set; }
     public Dictionary<string, string> pinned { get; set; }   // 檔名 -> 分頁（使用者自己指定的）
     public Dictionary<string, string> last { get; set; }     // 分區 -> 上次看的分頁
-    public Dictionary<string, string> box { get; set; }      // 螢幕 -> 喇叭搬到哪裡（比例）
+    public Dictionary<string, List<string>> kits { get; set; }   // 一鍵開：名稱 -> 要開的東西
+    public Dictionary<string, string> box { get; set; }      // 螢幕 -> 搬到哪裡（比例）。"0"、"1" 是喇叭；L、R、V 開頭是左邊、右邊、影片
+    public List<string> off { get; set; }                    // 收起來不出現的：L 左邊、S 喇叭、R 右邊
   }
-  public class Todo { public string id { get; set; } public string text { get; set; } public bool done { get; set; } }
-  public class Card { public string id { get; set; } public string text { get; set; } public int color { get; set; } }
-  public class Notes { public List<Todo> todos { get; set; } public List<Card> cards { get; set; } }
+  public class Todo : Due { public bool done { get; set; } }
+  public class Card : Due { public int color { get; set; } }
+  public class Notes { public List<Todo> todos { get; set; } public List<Card> cards { get; set; } public bool week { get; set; } }   // week：月曆收成一週；預設看整個月
 
   public class Item {
-    public string Path, Name, File, Ext; public bool Folder, Special;
+    public string Path, Name, File, Ext, Kit; public bool Folder, Special;
     public bool Picture { get { return ".jpg.jpeg.jfif.png.gif.bmp.webp.heic.tif.tiff".Split('.').Contains(Ext.TrimStart('.')) && Ext != ""; } }
   }
 
@@ -66,14 +68,17 @@ namespace OhmDeskside {
       Settings s = Read<Settings>("settings.json");
       if (s == null || s.panels == null || s.panels.Count == 0) { Settings d = Defaults(); if (s != null) { d.screen = s.screen; d.hideIcons = s.hideIcons; } s = d; }
       if (s.pinned == null) s.pinned = new Dictionary<string, string>();
-      if (s.last == null) s.last = new Dictionary<string, string>();
+      if (s.off == null) s.off = new List<string>(); if (s.last == null) s.last = new Dictionary<string, string>(); if (s.kits == null) s.kits = new Dictionary<string, List<string>>();
+      if (!s.panels.Any(delegate(Panel p) { return p.tabs.Any(delegate(Tab t) { return t.id == Often.Tab; }); })) s.panels[0].tabs.Insert(0, T(Often.Tab, "常用", "Often", ""));
       return s;
     }
     public static void Save(Settings s) { try { Write("settings.json", s); } catch { } }
     public static SoundData LoadSound() {
       SoundData d = Read<SoundData>("sound.json"); if (d == null) d = new SoundData { volume = .45, awake = true };
-      if (d.tracks == null) d.tracks = new List<Track>(); if (d.alarms == null) d.alarms = new List<Alarm>(); return d;
+      if (d.tracks == null) d.tracks = new List<Track>(); if (d.alarms == null) d.alarms = new List<Alarm>(); if (d.lists == null) d.lists = new List<string> { Lang.T("工作", "Work"), Lang.T("睡前", "Bedtime"), "MV" }; return d;
     }
+    public static Dictionary<string, Use> LoadUse() { return Read<Dictionary<string, Use>>("usage.json"); }
+    public static void Save(Dictionary<string, Use> u) { try { Write("usage.json", u); } catch { } }
     public static WeatherData LoadWeather() { return Read<WeatherData>("weather.json"); }
     public static void Save(WeatherData d) { try { Write("weather.json", d); } catch { } }
     public static void Save(SoundData d) { try { Write("sound.json", d); } catch { } }
@@ -103,7 +108,7 @@ namespace OhmDeskside {
       return s;
     }
 
-    // ---- 只讀桌面，不搬、不改名、不刪 ----
+    // ---- 讀桌面。搬、改名、刪除只在使用者自己拖或按選單時才會發生 ----
     public static string[] Roots() {
       return new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory) }.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists).ToArray();
     }
@@ -113,18 +118,17 @@ namespace OhmDeskside {
         try {
           foreach (FileSystemInfo f in new DirectoryInfo(root).GetFileSystemInfos()) {
             if ((f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
-            Item i = new Item(); i.Path = f.FullName; i.File = f.Name; i.Folder = (f.Attributes & FileAttributes.Directory) != 0;
-            i.Ext = i.Folder ? "" : f.Extension.ToLowerInvariant();
-            i.Name = i.Ext == ".lnk" || i.Ext == ".url" ? Path.GetFileNameWithoutExtension(f.Name) : i.Folder ? f.Name : Path.GetFileNameWithoutExtension(f.Name);
-            if (i.Name.Length == 0) i.Name = f.Name;
-            r.Add(i);
+            r.Add(Make(f.FullName));
           }
         } catch { }
       r.Sort(delegate(Item a, Item b) { return Native.StrCmpLogicalW(a.Name, b.Name); });
       r.Add(new Item { Path = "shell:RecycleBinFolder", File = "::recycle", Name = Lang.T("資源回收筒", "Recycle Bin"), Ext = "", Special = true });
       return r;
     }
-    static bool Untitled(string n) { return n.StartsWith("新增 ") || n.StartsWith("新建") || n.StartsWith("New ") || n.StartsWith("Untitled", StringComparison.OrdinalIgnoreCase) || n.StartsWith("未命名"); }
+    public static Item Make(string path) {
+      Item i = new Item { Path = path, File = Path.GetFileName(path), Folder = Directory.Exists(path) }; i.Ext = i.Folder ? "" : Path.GetExtension(path).ToLowerInvariant(); i.Name = i.Folder ? i.File : Path.GetFileNameWithoutExtension(path); if (i.Name.Length == 0) i.Name = i.File; return i;
+    }
+    public static bool Untitled(string n) { return n.StartsWith("新增 ") || n.StartsWith("新建") || n.StartsWith("New ") || n.StartsWith("Untitled", StringComparison.OrdinalIgnoreCase) || n.StartsWith("未命名"); }
     public static string TabOf(Item i, Settings s) {
       string p;
       if (s.pinned.TryGetValue(i.File, out p) && s.panels.Any(delegate(Panel x) { return x.tabs.Any(delegate(Tab t) { return t.id == p; }); })) return p;

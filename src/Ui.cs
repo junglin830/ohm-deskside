@@ -49,6 +49,13 @@ namespace OhmDeskside {
       return b;
     }
 
+    // 抓著搬：移動超過 6 點才算搬，沒動就當作點一下；連按兩下回原位
+    public static void Grip(FrameworkElement a, Func<MouseButtonEventArgs, bool> ok, Action<string> drag, Action click) {
+      bool hold = false, moved = false; System.Drawing.Point from = new System.Drawing.Point();
+      a.MouseLeftButtonDown += delegate(object o, MouseButtonEventArgs e) { if (e.Handled || ok != null && !ok(e)) return; e.Handled = true; if (e.ClickCount == 2) { drag("home"); return; } hold = true; moved = false; from = System.Windows.Forms.Cursor.Position; drag("start"); a.CaptureMouse(); };
+      a.MouseMove += delegate { if (!hold) return; System.Drawing.Point p = System.Windows.Forms.Cursor.Position; if (!moved && Math.Abs(p.X - from.X) + Math.Abs(p.Y - from.Y) < 6) return; moved = true; drag("move"); };
+      a.MouseLeftButtonUp += delegate(object o, MouseButtonEventArgs e) { bool was = hold; if (!hold) return; a.ReleaseMouseCapture(); if (was && !moved && click != null) click(); }; a.LostMouseCapture += delegate { if (hold) { hold = false; drag("end"); } };
+    }
     static ResourceDictionary res;
     public static ResourceDictionary Res() {
       if (res != null) return res;
